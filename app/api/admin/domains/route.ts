@@ -27,17 +27,23 @@ export async function GET(req: NextRequest) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
 
   const sb = supabaseAdmin();
-  const [evRes, grRes] = await Promise.all([
+  const [evRes, grRes, clRes] = await Promise.all([
     sb
       .from("domain_events")
       .select("domain, client_id")
       .gte("occurred_at", since)
       .order("occurred_at", { ascending: false })
       .limit(10000),
-    sb.from("global_routes").select("domain, route"),
+    sb.from("global_routes").select("domain, route").range(0, 4999),
+    sb.from("clients").select("id, label, email"),
   ]);
 
   if (evRes.error) return NextResponse.json({ error: evRes.error.message }, { status: 500 });
+
+  const clientName = new Map<string, string>();
+  for (const c of clRes.data || []) {
+    clientName.set(c.id, c.label || String(c.email || "").replace(/@ningbox\.local$/, ""));
+  }
 
   const routeMap = new Map<string, string>();
   for (const r of grRes.data || []) {
@@ -69,6 +75,7 @@ export async function GET(req: NextRequest) {
       hits: x.hits,
       subdomains: x.subs.size,
       clients: x.clients.size,
+      clientList: [...x.clients].map((id) => ({ id, name: clientName.get(id) || id.slice(0, 8) })),
       route: routeMap.get(x.root) || "auto",
     }));
 

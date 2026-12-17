@@ -212,7 +212,7 @@ export default function AdminPage() {
           ) : tab === "receipts" ? (
             <ReceiptsSoon />
           ) : tab === "domains" ? (
-            <Domains />
+            <Domains onOpenClient={(id) => setOpenId(id)} />
           ) : tab === "server" ? (
             <ServerLoad clients={clients || []} open={open} />
           ) : tab === "notifications" ? (

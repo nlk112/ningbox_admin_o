@@ -8,10 +8,11 @@ type DomainRow = {
   hits: number;
   subdomains: number;
   clients: number;
+  clientList?: { id: string; name: string }[];
   route: "proxy" | "direct" | "auto";
 };
 
-export default function Domains() {
+export default function Domains({ onOpenClient }: { onOpenClient?: (id: string) => void }) {
   const [rows, setRows] = useState<DomainRow[] | null>(null);
   const [stats, setStats] = useState<{ totalRoutes: number; proxyRoutes: number; directRoutes: number; sampledEvents: number } | null>(null);
   const [days, setDays] = useState(7);
@@ -152,7 +153,24 @@ export default function Domains() {
                     <td className="mono" style={{ fontWeight: 500 }}>{r.root}</td>
                     <td className="mono muted">{r.subdomains}</td>
                     <td className="mono">{r.hits.toLocaleString("ru-RU")}</td>
-                    <td className="mono">{r.clients}</td>
+                    <td>
+                      <div className="row">
+                        {(r.clientList || []).slice(0, 4).map((cl) => (
+                          <button
+                            key={cl.id}
+                            type="button"
+                            className="tag"
+                            style={{ cursor: "pointer" }}
+                            onClick={() => onOpenClient?.(cl.id)}
+                          >
+                            {cl.name}
+                          </button>
+                        ))}
+                        {(r.clientList?.length || 0) > 4 && (
+                          <span className="muted mono">+{(r.clientList?.length || 0) - 4}</span>
+                        )}
+                      </div>
+                    </td>
                     <td>
                       <div className="seg">
                         {(["proxy", "direct", "auto"] as const).map((rt) => (
