@@ -7,7 +7,7 @@ async function isValidSession(token: string | undefined): Promise<boolean> {
   if (!token) return false;
   try {
     const secret = new TextEncoder().encode(process.env.SESSION_SECRET);
-    await jwtVerify(token, secret);
+    await jwtVerify(token, secret, { algorithms: ["HS256"] });
     return true;
   } catch {
     return false;
@@ -17,7 +17,6 @@ async function isValidSession(token: string | undefined): Promise<boolean> {
 export async function middleware(req: NextRequest) {
   const token = req.cookies.get(COOKIE_NAME)?.value;
   const valid = await isValidSession(token);
-
   const isLoginPage = req.nextUrl.pathname === "/login";
 
   if (!valid && req.nextUrl.pathname.startsWith("/api/")) {
@@ -37,6 +36,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // Всё, кроме статики и самого API логина/логаута (тем нужно ходить без сессии)
   matcher: ["/((?!_next/static|_next/image|favicon.ico|api/login|api/logout).*)"],
 };

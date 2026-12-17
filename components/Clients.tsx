@@ -1,141 +1,192 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Client, ago, via, happLink, daysLeft, fmtBytes, fmtDate, fmtPhone, isUnlimited, nameOf, phoneDigits, usage } from "@/lib/clients";
-import { Icon, LimitBar, api, copy, toast } from "./ui";
+import { Client, ago, daysLeft, fmtBytes, fmtDate, fmtPhone, isUnlimited, nameOf, usage, via, waRemindUrl } from "@/lib/clients";
+import { LimitBar, api, toast } from "./ui";
 
-const FILTERS = {
-  all: { label: "Все", fn: () => true },
-  online: { label: "Онлайн", fn: (c: Client) => c.online },
-  off: { label: "Выключены", fn: (c: Client) => !c.is_active },
-  soon: { label: "Срок ≤ 7 дн.", fn: (c: Client) => daysLeft(c) <= 7 },
-  limit: { label: "Лимит ≥ 80%", fn: (c: Client) => usage(c) >= 0.8 },
-} as const;
-type F = keyof typeof FILTERS;
+type Filter = "all" | "online" | "expiring" | "limit" | "expired" | "disabled";
 
-function Expiry({ c }: { c: Client }) {
-  const d = daysLeft(c);
-  if (d === Infinity) return <span className="muted">бессрочно</span>;
-  if (d < 0) return <span className="t-err">истёк {fmtDate(c.expires_at)}</span>;
-  if (d <= 7) return <span className="t-info">{d < 1 ? "сегодня" : `${Math.ceil(d)} дн.`}</span>;
-  return <span>до {fmtDate(c.expires_at)}</span>;
-}
-
-function LimitText({ c }: { c: Client }) {
-  if (isUnlimited(c)) return <span>{fmtBytes(c.used)} · без лимита</span>;
-  const p = usage(c);
-  return (
-    <span>
-      {fmtBytes(c.used)} из {fmtBytes(c.traffic_limit_bytes!)}{" "}
-      {p >= 0.8 && <span className={p >= 1 ? "t-err" : "t-warn"}>{Math.round(p * 100)}%</span>}
-    </span>
-  );
-}
-
-function Status({ c }: { c: Client }) {
-  if (!c.is_active) return <span className="tag err">выключен</span>;
-  const v = via(c);
-  return (
-    <span className="status">
-      <span className={`dot${c.online ? " on" : ""}`} />
-      {ago(c.last_seen_at)}
-      {v && <span className="via">{v}</span>}
-    </span>
-  );
-}
-
-export default function Clients({ clients, open, reload }: { clients: Client[]; open: (c: Client) => void; reload: () => Promise<void> }) {
-  const plain = clients.filter((c) => c.sub_url && !c.sub_crypt).length;
-  const [crypting, setCrypting] = useState(false);
-  async function cryptAll() {
-    setCrypting(true);
-    try {
-      let left = plain;
-      while (left > 0) {
-        const r = await api("/api/admin/clients/crypt-all", "POST");
-        if (r.failed) throw new Error(r.error || "ошибка генерации");
-        if (!r.ok) break;
-        left -= r.ok;
-      }
-      toast("Криптоссылки готовы");
-    } catch (e: any) {
-      toast(e.message);
-    } finally {
-      setCrypting(false);
-      reload();
-    }
-  }
+export default function Clients({
+  clients,
+  open,
+  reload,
+}: {
+  clients: Client[];
+  open: (c: Client) => void;
+  reload: () => Promise<void>;
+}) {
+  const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
-  const [f, setF] = useState<F>("all");
+  const [busyId, setBusyId] = useState("");
+
+  const counts = useMemo(
+    () => ({
+      all: clients.length,
+      online: clients.filter((c) => c.online).length,
+      expiring: clients.filter((c) => c.is_active && daysLeft(c) >= 0 && daysLeft(c) <= 5).length,
+      limit: clients.filter((c) => !isUnlimited(c) && usage(c) >= 0.8).length,
+      expired: clients.filter((c) => daysLeft(c) < 0).length,
+      disabled: clients.filter((c) => !c.is_active).length,
+    }),
+    [clients]
+  );
 
   const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const d = phoneDigits(s);
-    return clients.filter(
-      (c) =>
-        FILTERS[f].fn(c) &&
-        (!s || nameOf(c).toLowerCase().includes(s) || c.email.toLowerCase().includes(s) || (d.length >= 3 && phoneDigits(c.phone || c.username || "").includes(d)))
-    );
-  }, [clients, q, f]);
+    const ql = q.trim().toLowerCase();
+    return clients.filter((c) => {
+      if (ql) {
+        const hay = `${nameOf(c)} ${c.username || ""} ${c.phone || ""} ${c.email}`.toLowerCase();
+        if (!hay.includes(ql)) return false;
+      }
+      if (filter === "online") return c.online;
+      if (filter === "expiring") return c.is_active && daysLeft(c) >= 0 && daysLeft(c) <= 5;
+      if (filter === "limit") return !isUnlimited(c) && usage(c) >= 0.8;
+      if (filter === "expired") return daysLeft(c) < 0;
+      if (filter === "disabled") return !c.is_active;
+      return true;
+    });
+  }, [clients, filter, q]);
+
+  async function quickExtend(e: React.MouseEvent, c: Client) {
+    e.stopPropagation();
+    setBusyId(c.id);
+    try {
+      await api(`/api/admin/clients/${c.id}/subscription`, "POST", {
+        amount: 1,
+        unit: "months",
+        reset_traffic: true,
+      });
+      await reload();
+      toast(`${nameOf(c)}: +1 мес и сброс трафика`);
+    } catch (err: any) {
+      toast(err.message);
+    } finally {
+      setBusyId("");
+    }
+  }
 
   return (
-    <>
-      <div className="toolbar">
-        <label className="search">
-          <span className="muted" style={{ display: "flex" }}><Icon name="search" size={16} /></span>
-          <input type="search" placeholder="Имя или номер" aria-label="Поиск" value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
-        {plain > 0 && <button className="btn soft sm" disabled={crypting} onClick={cryptAll}>{crypting ? "Шифрую…" : `🔐 Криптоссылки (${plain})`}</button>}
-        <div className="pills" role="group" aria-label="Фильтр">
-          {(Object.keys(FILTERS) as F[]).map((k) => (
-            <button key={k} className="pill" aria-pressed={f === k} onClick={() => setF(k)}>
-              {FILTERS[k].label} {clients.filter(FILTERS[k].fn).length}
+    <div className="panel">
+      <div className="panel-head">
+        <div className="filter-tabs">
+          {(
+            [
+              ["all", "Все"],
+              ["online", "Онлайн"],
+              ["expiring", "Истекают <= 5д"],
+              ["limit", "Трафик >= 80%"],
+              ["expired", "Просрочены"],
+              ["disabled", "Выключены"],
+            ] as [Filter, string][]
+          ).map(([id, label]) => (
+            <button key={id} className={`ftab${filter === id ? " active" : ""}`} onClick={() => setFilter(id)}>
+              {label} <span className="cnt">{counts[id]}</span>
             </button>
           ))}
         </div>
+        <input
+          className="input"
+          placeholder="Поиск по имени, телефону..."
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          style={{ width: 220 }}
+        />
       </div>
 
-      <div className="card table-wrap" style={{ padding: "16px 6px 6px" }}>
-        <table className="table">
+      <div className="table-wrap">
+        <table>
           <thead>
-            <tr><th>Клиент</th><th>Статус</th><th>↓ / ↑</th><th>Лимит</th><th>Срок</th><th aria-label="Ссылка" /></tr>
+            <tr>
+              <th>Клиент</th>
+              <th>Статус</th>
+              <th>Подписка до</th>
+              <th>Трафик периода</th>
+              <th>Сброс цикла</th>
+              <th>Домены</th>
+              <th style={{ textAlign: "right" }}>Действия</th>
+            </tr>
           </thead>
           <tbody>
-            {list.map((c) => (
-              <tr key={c.id} className={c.is_active ? "" : "off"} onClick={() => open(c)}>
-                <td className="who"><b>{nameOf(c)}</b><span>{fmtPhone(c.phone) || c.email}</span></td>
-                <td><Status c={c} /></td>
-                <td style={{ whiteSpace: "nowrap", color: "var(--soft)" }}>{fmtBytes(c.down)} / {fmtBytes(c.up)}</td>
-                <td><div className="lim"><LimitText c={c} /><LimitBar c={c} thin /></div></td>
-                <td style={{ whiteSpace: "nowrap" }}><Expiry c={c} /></td>
-                <td style={{ textAlign: "right" }}>
-                  {c.sub_url && (
-                    <button className="icon-btn" title="Копировать ссылку Happ" aria-label="Копировать ссылку Happ" onClick={(e) => { e.stopPropagation(); copy(happLink(c)!, "Ссылка Happ скопирована"); }}>
-                      <Icon name="copy" size={16} />
-                    </button>
-                  )}
+            {list.map((c) => {
+              const d = daysLeft(c);
+              const expClass = d < 0 ? "t-err" : d <= 5 ? "t-warn" : "soft";
+              const waUrl = waRemindUrl(c);
+              return (
+                <tr key={c.id} className="clickable" onClick={() => open(c)}>
+                  <td>
+                    <div style={{ fontWeight: 500 }}>{nameOf(c)}</div>
+                    <div className="mono muted" style={{ fontSize: 11 }}>
+                      {fmtPhone(c.phone) || c.username || c.email}
+                    </div>
+                  </td>
+                  <td>
+                    {!c.is_active ? (
+                      <span className="tag red">выкл</span>
+                    ) : c.online ? (
+                      <span className="tag green">
+                        <span className="dot on" /> {via(c) || "online"}
+                      </span>
+                    ) : (
+                      <span className="muted" style={{ fontSize: 11 }}>
+                        {ago(c.last_seen_at)}
+                      </span>
+                    )}
+                  </td>
+                  <td className={`mono ${expClass}`}>
+                    {fmtDate(c.expires_at, true)}
+                  </td>
+                  <td>
+                    <div className="mono" style={{ fontSize: 11 }}>
+                      {isUnlimited(c)
+                        ? `${fmtBytes(c.used)} / ∞`
+                        : `${fmtBytes(c.used)} / ${fmtBytes(c.traffic_limit_bytes!)}`}
+                    </div>
+                    {!isUnlimited(c) && <LimitBar c={c} thin />}
+                  </td>
+                  <td className="mono soft">
+                    {c.traffic_reset_at ? fmtDate(c.traffic_reset_at) : "не задан"}
+                  </td>
+                  <td>
+                    <span className={`tag${c.log_domains ? " blue" : ""}`}>
+                      {c.log_domains ? "log on" : "off"}
+                    </span>
+                  </td>
+                  <td onClick={(e) => e.stopPropagation()} style={{ textAlign: "right" }}>
+                    <div className="row" style={{ justifyContent: "flex-end" }}>
+                      <button
+                        className="btn sm"
+                        disabled={busyId === c.id}
+                        onClick={(e) => quickExtend(e, c)}
+                        title="Продлить на 1 месяц и сбросить трафик"
+                      >
+                        +1м
+                      </button>
+                      {waUrl && (
+                        <a
+                          className="btn sm"
+                          href={waUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Напомнить в WhatsApp"
+                        >
+                          WA
+                        </a>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {!list.length && (
+              <tr>
+                <td colSpan={7} className="empty">
+                  По фильтру никого не найдено
                 </td>
               </tr>
-            ))}
+            )}
           </tbody>
         </table>
-        {!list.length && <div className="empty">{clients.length ? "Никого не нашлось" : "Клиентов пока нет"}</div>}
       </div>
-
-      <div className="mcards">
-        {list.map((c) => (
-          <button key={c.id} className={`mcard${c.is_active ? "" : " off"}`} onClick={() => open(c)}>
-            <div className="top">
-              {c.is_active ? <span className={`dot${c.online ? " on" : ""}`} /> : <span className="tag err">выкл</span>}
-              <b>{nameOf(c)}</b>
-              <span style={{ fontSize: 13 }}><Expiry c={c} /></span>
-            </div>
-            <div className="hint">{fmtPhone(c.phone) || c.email} · <LimitText c={c} /></div>
-            <LimitBar c={c} thin />
-          </button>
-        ))}
-        {!list.length && <div className="empty">{clients.length ? "Никого не нашлось" : "Клиентов пока нет"}</div>}
-      </div>
-    </>
+    </div>
   );
 }

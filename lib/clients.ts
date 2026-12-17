@@ -13,6 +13,8 @@ export type Client = {
   is_active: boolean;
   expires_at: string | null;
   traffic_limit_bytes: number | null;
+  traffic_reset_at: string | null;
+  billing_cycle_days: number;
   down: number;
   up: number;
   used: number;
@@ -30,12 +32,26 @@ export type Client = {
 
 export const happLink = (c: Client) => c.sub_crypt || c.sub_url;
 
-const PROTO: Record<string, string> = { reality: "Reality", cdn: "CDN", hysteria: "Hysteria" };
+const PROTO: Record<string, string> = {
+  reality: "Reality",
+  cdn: "CDN",
+  hysteria: "Hysteria2",
+  xhttp: "XHTTP",
+  grpc: "gRPC",
+};
 
 export function appOf(ua: string | null) {
   if (!ua) return "";
   const name = ua.split(/[\/\s(]/)[0] || "";
-  const os = /iphone|ios|ipad/i.test(ua) ? "iOS" : /android/i.test(ua) ? "Android" : /windows/i.test(ua) ? "Windows" : /mac/i.test(ua) ? "macOS" : "";
+  const os = /iphone|ios|ipad/i.test(ua)
+    ? "iOS"
+    : /android/i.test(ua)
+      ? "Android"
+      : /windows/i.test(ua)
+        ? "Windows"
+        : /mac/i.test(ua)
+          ? "macOS"
+          : "";
   return [name, os].filter(Boolean).join(" ");
 }
 
@@ -79,10 +95,23 @@ export function ago(iso: string | null) {
   if (!iso) return "не подключался";
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
   if (m < 2) return "онлайн";
-  if (m < 60) return `был ${m} мин назад`;
-  if (m < 1440) return `был ${Math.round(m / 60)} ч назад`;
-  return `был ${Math.round(m / 1440)} дн назад`;
+  if (m < 60) return `${m} мин назад`;
+  if (m < 1440) return `${Math.round(m / 60)} ч назад`;
+  return `${Math.round(m / 1440)} дн назад`;
 }
 
 export const fmtDate = (iso: string | null, year = false) =>
-  iso ? new Date(iso).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", ...(year ? { year: "numeric" } : {}) }) : "бессрочно";
+  iso
+    ? new Date(iso).toLocaleDateString("ru-RU", {
+        day: "2-digit",
+        month: "2-digit",
+        ...(year ? { year: "numeric" } : {}),
+      })
+    : "бессрочно";
+
+export function waRemindUrl(c: Client) {
+  const d = phoneDigits(c.phone || "");
+  if (d.length < 10) return null;
+  const text = `Привет! Напоминаю, что подписка Ningbox VPN (${nameOf(c)}) заканчивается ${fmtDate(c.expires_at, true)}. Если нужно продлить, напиши сюда.`;
+  return `https://wa.me/${d}?text=${encodeURIComponent(text)}`;
+}

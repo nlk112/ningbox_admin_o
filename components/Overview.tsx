@@ -1,66 +1,262 @@
 "use client";
 
-import { Client, daysLeft, fmtBytes, nameOf, usage } from "@/lib/clients";
+import { useEffect, useState } from "react";
+import { Client, GB, daysLeft, fmtBytes, fmtDate, isUnlimited, nameOf, usage, via } from "@/lib/clients";
+import { LimitBar, LineChart, api } from "./ui";
 
-type Alert = { c: Client; tone: "err" | "warn" | "info"; text: string };
+type MetricsData = {
+  hasServerMetrics: boolean;
+  serverLatest: any;
+  serverSeries: { label: string; mbps: number; load: number; online: number }[];
+  dailySeries: { label: string; bytes: number }[];
+  topConsumers: { client_id: string; bytes7d: number; bytesToday: number }[];
+};
 
-function alerts(list: Client[]): Alert[] {
-  const out: Alert[] = [];
-  for (const c of list) {
-    const p = usage(c);
-    const d = daysLeft(c);
-    if (!c.is_active) out.push({ c, tone: "err", text: p >= 1 ? `Выключен: израсходовал ${fmtBytes(c.used)} из ${fmtBytes(c.traffic_limit_bytes!)}` : d < 0 ? "Выключен: срок закончился" : "Доступ выключен" });
-    else if (d < 0) out.push({ c, tone: "err", text: "Срок закончился" });
-    else if (p >= 0.8) out.push({ c, tone: "warn", text: `Лимит израсходован на ${Math.round(p * 100)}%` });
-    else if (d <= 7) out.push({ c, tone: "info", text: d < 1 ? "Срок закончится сегодня" : `Срок закончится через ${Math.ceil(d)} дн.` });
-  }
-  const rank = { err: 0, warn: 1, info: 2 };
-  return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
-}
+export default function Overview({
+  clients,
+  open,
+  goTab,
+}: {
+  clients: Client[];
+  open: (c: Client) => void;
+  goTab: (t: "clients" | "domains" | "server" | "receipts") => void;
+}) {
+  const [metrics, setMetrics] = useState<MetricsData | null>(null);
+  const [range, setRange] = useState<"24h" | "7d">("7d");
 
-export default function Overview({ clients, open, goClients }: { clients: Client[]; open: (c: Client) => void; goClients: () => void }) {
-  const week = Date.now() - 7 * 86_400_000;
-  const fresh = clients.filter((c) => new Date(c.created_at).getTime() > week).length;
-  const active = clients.filter((c) => c.is_active).length;
-  const online = clients.filter((c) => c.online).length;
-  const down = clients.reduce((s, c) => s + c.down, 0);
-  const up = clients.reduce((s, c) => s + c.up, 0);
-  const top = [...clients].sort((a, b) => b.used - a.used).slice(0, 5);
-  const max = top[0]?.used || 1;
-  const att = alerts(clients);
+  useEffect(() => {
+    api<MetricsData>("/api/admin/metrics")
+      .then((m) => {
+        setMetrics(m);
+        if (m.hasServerMetrics) setRange("24h");
+      })
+      .catch(() => {});
+  }, []);
+
+  const active = clients.filter((c) => c.is_active);
+  const online = clients.filter((c) => c.online);
+  const expiring = clients.filter((c) => c.is_active && daysLeft(c) >= 0 && daysLeft(c) <= 5);
+  const expired = clients.filter((c) => daysLeft(c) < 0);
+  const nearLimit = clients.filter((c) => !isUnlimited(c) && usage(c) >= 0.8);
+  const totalUsed = clients.reduce((s, c) => s + c.used, 0);
+
+  const clientById = new Map(clients.map((c) => [c.id, c]));
+  const topUsers = (metrics?.topConsumers || [])
+    .map((t) => ({ ...t, client: clientById.get(t.client_id) }))
+    .filter((x) => !!x.client)
+    .slice(0, 6);
+
+  const chartPoints =
+    range === "24h" && metrics?.hasServerMetrics
+      ? metrics.serverSeries.map((p) => ({ label: p.label, value: p.mbps }))
+      : (metrics?.dailySeries || []).map((p) => ({ label: p.label, value: p.bytes / GB }));
+
+  const formatChart =
+    range === "24h" && metrics?.hasServerMetrics
+      ? (v: number) => `${v.toFixed(1)} Мбит/с`
+      : (v: number) => `${v.toFixed(1)} ГБ`;
 
   return (
     <>
-      <section className="stats" aria-label="Сводка">
-        <div className="stat"><div className="k">Клиентов всего</div><div className="v">{clients.length}</div><div className="s">{fresh ? `+${fresh} за неделю` : "новых за неделю нет"}</div></div>
-        <div className="stat"><div className="k">Активны</div><div className="v">{active}</div><div className="s" style={active < clients.length ? { color: "var(--err-t)" } : undefined}>{active < clients.length ? `${clients.length - active} выключено` : "все включены"}</div></div>
-        <div className="stat"><div className="k">Сейчас онлайн</div><div className="v"><span className="pulse" aria-hidden="true" />{online}</div><div className="s">за последние 2 минуты</div></div>
-        <div className="stat"><div className="k">Трафик за всё время</div><div className="v">{fmtBytes(down + up)}</div><div className="s">↓ {fmtBytes(down)} · ↑ {fmtBytes(up)}</div></div>
-      </section>
+      <div className="telemetry-strip">
+        <div className="telemetry-cell">
+          <div className="t-label">
+            <span>Активные / Онлайн</span>
+            <span className="mono">сейчас</span>
+          </div>
+          <div className="t-val">
+            {active.length} <span style={{ color: "var(--muted)", fontSize: 15 }}>/ {online.length}</span>
+          </div>
+          <div className="t-meta">
+            <span>Всего в базе: {clients.length}</span>
+          </div>
+        </div>
 
-      <div className="cols">
-        <section className="card">
-          <div className="between"><h2 style={{ fontSize: 18 }}>Требуют внимания</h2><span className="muted">{att.length}</span></div>
-          {att.length === 0 && <div className="empty">Всё спокойно</div>}
-          {att.slice(0, 8).map(({ c, tone, text }) => (
-            <button key={c.id} className={`alert ${tone}`} onClick={() => open(c)}>
-              <span className="av">{nameOf(c)[0]?.toUpperCase()}</span>
-              <span className="t"><b>{nameOf(c)}</b><span>{text}</span></span>
-              <span className="go">Открыть →</span>
-            </button>
-          ))}
-        </section>
+        <div className="telemetry-cell">
+          <div className="t-label">
+            <span>Подписки</span>
+            <span className="mono">&lt;= 5 дн</span>
+          </div>
+          <div className="t-val">
+            <span className={expiring.length ? "t-warn" : ""}>{expiring.length}</span>
+            <span style={{ color: "var(--muted)", fontSize: 15 }}> / {expired.length} проср.</span>
+          </div>
+          <div className="t-meta">
+            <span>Лимит &gt;= 80%: {nearLimit.length}</span>
+          </div>
+        </div>
 
-        <section className="card" style={{ gap: 14 }}>
-          <div className="between"><h2 style={{ fontSize: 18 }}>Больше всего трафика</h2><a href="#" onClick={(e) => { e.preventDefault(); goClients(); }} style={{ fontSize: 13, fontWeight: 700 }}>Все клиенты</a></div>
-          {top.map((c) => (
-            <button key={c.id} className="top-row" onClick={() => open(c)}>
-              <div className="between" style={{ width: "100%" }}><b style={{ fontSize: 14 }}>{nameOf(c)}</b><span style={{ color: "var(--soft)" }}>{fmtBytes(c.used)}</span></div>
-              <div className="bar" style={{ width: "100%" }}><div style={{ width: `${Math.max(2, (c.used / max) * 100)}%` }} /></div>
+        <div className="telemetry-cell">
+          <div className="t-label">
+            <span>Суммарный трафик</span>
+            <span className="mono">период</span>
+          </div>
+          <div className="t-val">{fmtBytes(totalUsed)}</div>
+          <div className="t-meta">
+            <span>
+              За 7д:{" "}
+              <span className="mono">
+                {fmtBytes((metrics?.dailySeries || []).reduce((s, d) => s + d.bytes, 0))}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        <div className="telemetry-cell">
+          <div className="t-label">
+            <span>Hostkey VPS</span>
+            <span className="mono">1 vCPU</span>
+          </div>
+          <div className="t-val">
+            {metrics?.serverLatest ? `load ${Number(metrics.serverLatest.load1).toFixed(2)}` : "150.241.228.202"}
+          </div>
+          <div className="t-meta">
+            {metrics?.serverLatest
+              ? `RAM ${metrics.serverLatest.ram_used_mb}/${metrics.serverLatest.ram_total_mb} МиБ`
+              : "Телеметрия подключится после обновления воркера"}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid-2">
+        <div className="panel">
+          <div className="panel-head">
+            <div className="panel-title">
+              {range === "24h" && metrics?.hasServerMetrics
+                ? "Нагрузка канала Hostkey (24ч)"
+                : "Суммарный трафик клиентов (7 дней)"}
+            </div>
+            <div className="seg">
+              {metrics?.hasServerMetrics && (
+                <button className={range === "24h" ? "active" : ""} onClick={() => setRange("24h")}>
+                  24ч
+                </button>
+              )}
+              <button className={range === "7d" ? "active" : ""} onClick={() => setRange("7d")}>
+                7д
+              </button>
+            </div>
+          </div>
+          <div className="panel-body">
+            <LineChart points={chartPoints} formatVal={formatChart} />
+          </div>
+        </div>
+
+        <div className="panel">
+          <div className="panel-head">
+            <div className="panel-title">Требуют внимания</div>
+            <button className="btn sm" onClick={() => goTab("clients")}>
+              Все клиенты
             </button>
-          ))}
-          {!top.length && <div className="empty">Пока пусто</div>}
-        </section>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <tbody>
+                {nearLimit.slice(0, 3).map((c) => (
+                  <tr key={`lim-${c.id}`} className="clickable" onClick={() => open(c)}>
+                    <td>
+                      <span className="dot red" style={{ marginRight: 8 }} />
+                      {nameOf(c)}: {Math.round(usage(c) * 100)}% лимита
+                    </td>
+                    <td style={{ textAlign: "right" }} className="mono muted">
+                      {fmtBytes(c.used)}
+                    </td>
+                  </tr>
+                ))}
+                {expiring.slice(0, 3).map((c) => (
+                  <tr key={`exp-${c.id}`} className="clickable" onClick={() => open(c)}>
+                    <td>
+                      <span className="dot amber" style={{ marginRight: 8 }} />
+                      {nameOf(c)}: до {fmtDate(c.expires_at)}
+                    </td>
+                    <td style={{ textAlign: "right" }} className="mono t-warn">
+                      {Math.max(0, Math.ceil(daysLeft(c)))}д
+                    </td>
+                  </tr>
+                ))}
+                {expired.slice(0, 2).map((c) => (
+                  <tr key={`dead-${c.id}`} className="clickable" onClick={() => open(c)}>
+                    <td>
+                      <span className="dot red" style={{ marginRight: 8 }} />
+                      {nameOf(c)}: просрочена
+                    </td>
+                    <td style={{ textAlign: "right" }} className="mono t-err">
+                      {fmtDate(c.expires_at)}
+                    </td>
+                  </tr>
+                ))}
+                {!nearLimit.length && !expiring.length && !expired.length && (
+                  <tr>
+                    <td colSpan={2} className="muted" style={{ textAlign: "center", padding: 24 }}>
+                      Срочных проблем нет
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div className="panel-title">Топ потребителей трафика за 7 дней</div>
+          <button className="btn sm" onClick={() => goTab("server")}>
+            Нагрузка VPS
+          </button>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Клиент</th>
+                <th>Подключение</th>
+                <th>Сегодня</th>
+                <th>За 7 дней</th>
+                <th>Лимит периода</th>
+                <th>Сброс цикла</th>
+              </tr>
+            </thead>
+            <tbody>
+              {topUsers.length ? (
+                topUsers.map(({ client: c, bytes7d, bytesToday }) => (
+                  <tr key={c!.id} className="clickable" onClick={() => open(c!)}>
+                    <td>
+                      <div style={{ fontWeight: 500 }}>{nameOf(c!)}</div>
+                      <div className="mono muted" style={{ fontSize: 11 }}>
+                        {c!.username || c!.email}
+                      </div>
+                    </td>
+                    <td>
+                      {c!.online ? (
+                        <span className="tag green">
+                          <span className="dot on" /> {via(c!) || "online"}
+                        </span>
+                      ) : (
+                        <span className="muted">{via(c!) || "офлайн"}</span>
+                      )}
+                    </td>
+                    <td className="mono">{fmtBytes(bytesToday)}</td>
+                    <td className="mono">{fmtBytes(bytes7d)}</td>
+                    <td>
+                      <div className="mono" style={{ fontSize: 11 }}>
+                        {isUnlimited(c!) ? `${fmtBytes(c!.used)} / ∞` : `${fmtBytes(c!.used)} / ${fmtBytes(c!.traffic_limit_bytes!)}`}
+                      </div>
+                      {!isUnlimited(c!) && <LimitBar c={c!} thin />}
+                    </td>
+                    <td className="mono soft">{c!.traffic_reset_at ? fmtDate(c!.traffic_reset_at) : "не задан"}</td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={6} className="empty">
+                    Нет записей в traffic_daily за последние 7 дней
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </>
   );
