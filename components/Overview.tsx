@@ -108,12 +108,18 @@ export default function Overview({
             <span className="mono">1 vCPU</span>
           </div>
           <div className="t-val">
-            {metrics?.serverLatest ? `load ${Number(metrics.serverLatest.load1).toFixed(2)}` : "150.241.228.202"}
+            {metrics === null
+              ? "..."
+              : metrics.serverLatest
+                ? `CPU ${Math.min(100, Math.round(Number(metrics.serverLatest.load1) * 100))}%`
+                : "нет данных"}
           </div>
           <div className="t-meta">
-            {metrics?.serverLatest
-              ? `RAM ${metrics.serverLatest.ram_used_mb}/${metrics.serverLatest.ram_total_mb} МиБ`
-              : "Телеметрия подключится после обновления воркера"}
+            {metrics === null
+              ? "Загрузка телеметрии..."
+              : metrics.serverLatest
+                ? `RAM ${metrics.serverLatest.ram_used_mb} / ${metrics.serverLatest.ram_total_mb} МБ`
+                : "Ожидает данных воркера"}
           </div>
         </div>
       </div>

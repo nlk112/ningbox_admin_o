@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireAdmin } from "@/lib/session";
 
+function mskHourLabel(d: Date): string {
+  return d.toLocaleTimeString("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit" });
+}
+
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await requireAdmin(req);
   if (denied) return denied;
@@ -10,7 +14,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const sb = supabaseAdmin();
   const since24h = new Date(Date.now() - 24 * 3600_000).toISOString();
 
-  // Try hourly metrics first
   const { data: hourly, error: hErr } = await sb
     .from("traffic_hourly")
     .select("hour, up_bytes, down_bytes, proto")
@@ -27,27 +30,31 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const points = [];
     for (let i = 23; i >= 0; i--) {
       const d = new Date(Date.now() - i * 3600_000);
+      d.setUTCMinutes(0, 0, 0);
       const k = d.toISOString().slice(0, 13);
       points.push({
-        label: `${String(d.getHours()).padStart(2, "0")}:00`,
+        label: mskHourLabel(d),
         bytes: byHour.get(k) || 0,
       });
     }
     return NextResponse.json({ mode: "hourly", points });
   }
 
-  // Fallback to traffic_daily (last 14 days) so charts work before xray-worker update
-  const since14d = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+  // Fallback to traffic_daily (day-over-day delta!)
+  const since15d = new Date(Date.now() - 15 * 86_400_000).toISOString().slice(0, 10);
   const { data: daily } = await sb
     .from("traffic_daily")
     .select("day, up, down")
     .eq("client_id", id)
-    .gte("day", since14d)
+    .gte("day", since15d)
     .order("day", { ascending: true });
 
-  const byDay = new Map<string, number>();
-  for (const row of daily || []) {
-    byDay.set(row.day, Number(row.up || 0) + Number(row.down || 0));
+  const deltaByDay = new Map<string, number>();
+  const rows = daily || [];
+  for (let i = 1; i < rows.length; i++) {
+    const cur = Number(rows[i].up || 0) + Number(rows[i].down || 0);
+    const prev = Number(rows[i - 1].up || 0) + Number(rows[i - 1].down || 0);
+    deltaByDay.set(rows[i].day, cur >= prev ? cur - prev : cur);
   }
   const points = [];
   for (let i = 13; i >= 0; i--) {
@@ -55,7 +62,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const iso = d.toISOString().slice(0, 10);
     points.push({
       label: iso.slice(5).split("-").reverse().join("."),
-      bytes: byDay.get(iso) || 0,
+      bytes: deltaByDay.get(iso) || 0,
     });
   }
   return NextResponse.json({ mode: "daily", points });

@@ -48,16 +48,40 @@ export function LimitBar({ c, thin }: { c: Client; thin?: boolean }) {
 
 export function Qr({ text }: { text: string }) {
   const [svg, setSvg] = useState("");
+  const [big, setBig] = useState(false);
   useEffect(() => {
     QRCode.toString(text, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#09090b", light: "#ffffff" } }).then(setSvg);
   }, [text]);
-  return <div className="qr" role="img" aria-label="QR-код ссылки Happ" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return (
+    <>
+      <button
+        type="button"
+        className="qr qr-btn"
+        title="Нажми, чтобы увеличить QR-код"
+        aria-label="Увеличить QR-код ссылки Happ"
+        onClick={() => setBig(true)}
+        dangerouslySetInnerHTML={{ __html: svg }}
+      />
+      {big && (
+        <div className="backdrop center" style={{ zIndex: 90 }} onClick={() => setBig(false)}>
+          <div className="qr-zoom-box" onClick={(e) => e.stopPropagation()}>
+            <div className="between" style={{ marginBottom: 12 }}>
+              <span style={{ fontWeight: 600, fontSize: 15 }}>QR-код Happ</span>
+              <button type="button" className="btn sm" onClick={() => setBig(false)}>Закрыть</button>
+            </div>
+            <div className="qr-big" dangerouslySetInnerHTML={{ __html: svg }} />
+            <div className="hint" style={{ textAlign: "center", marginTop: 10 }}>Наведи камеру в приложении Happ</div>
+          </div>
+        </div>
+      )}
+    </>
+  );
 }
 
 export function LineChart({
   points,
   formatVal,
-  height = 180,
+  height = 205,
 }: {
   points: { label: string; value: number }[];
   formatVal: (v: number) => string;
@@ -66,12 +90,12 @@ export function LineChart({
   const [hover, setHover] = useState<number | null>(null);
   if (!points.length) return <div className="empty">Нет данных за выбранный период</div>;
 
-  const W = 640;
+  const W = 680;
   const H = height;
-  const padL = 44;
-  const padR = 12;
-  const padT = 14;
-  const padB = 24;
+  const padL = 62;
+  const padR = 16;
+  const padT = 16;
+  const padB = 28;
   const max = Math.max(...points.map((p) => p.value), 1) * 1.15;
   const stepX = points.length > 1 ? (W - padL - padR) / (points.length - 1) : 0;
 
@@ -82,6 +106,7 @@ export function LineChart({
   const lineD = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(" ");
   const areaD = `${lineD} L${coords[coords.length - 1][0].toFixed(1)},${H - padB} L${coords[0][0].toFixed(1)},${H - padB} Z`;
   const xStep = Math.max(1, Math.floor(points.length / 6));
+  const tipOnLeft = hover !== null && hover > points.length * 0.6;
 
   return (
     <div className="chart-wrap" style={{ height }}>
@@ -98,7 +123,7 @@ export function LineChart({
       >
         <defs>
           <linearGradient id="nb-line-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#f4f4f5" stopOpacity="0.14" />
+            <stop offset="0%" stopColor="#f4f4f5" stopOpacity="0.16" />
             <stop offset="100%" stopColor="#f4f4f5" stopOpacity="0" />
           </linearGradient>
         </defs>
@@ -107,8 +132,8 @@ export function LineChart({
           const val = max * (1 - i / 3);
           return (
             <g key={i}>
-              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="rgba(255,255,255,0.06)" strokeDasharray="2 3" />
-              <text x={padL - 6} y={y + 3} fill="#63636e" fontSize="9" fontFamily="IBM Plex Mono" textAnchor="end">
+              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="rgba(255,255,255,0.07)" strokeDasharray="2 3" />
+              <text x={padL - 8} y={y + 4} fill="#8a8a96" fontSize="10.5" fontFamily="IBM Plex Mono" textAnchor="end">
                 {formatVal(val)}
               </text>
             </g>
@@ -116,30 +141,31 @@ export function LineChart({
         })}
         {points.map((p, i) =>
           i % xStep === 0 ? (
-            <text key={i} x={coords[i][0]} y={H - 6} fill="#63636e" fontSize="9" fontFamily="IBM Plex Mono" textAnchor="middle">
+            <text key={i} x={coords[i][0]} y={H - 6} fill="#8a8a96" fontSize="10.5" fontFamily="IBM Plex Mono" textAnchor="middle">
               {p.label}
             </text>
           ) : null
         )}
         <path d={areaD} fill="url(#nb-line-grad)" />
-        <path d={lineD} fill="none" stroke="#e4e4e7" strokeWidth="1.5" />
+        <path d={lineD} fill="none" stroke="#e4e4e7" strokeWidth="1.8" />
         {hover !== null && (
           <>
-            <line x1={coords[hover][0]} y1={padT} x2={coords[hover][0]} y2={H - padB} stroke="rgba(255,255,255,0.22)" />
-            <circle cx={coords[hover][0]} cy={coords[hover][1]} r="3.2" fill="#fafafa" />
+            <line x1={coords[hover][0]} y1={padT} x2={coords[hover][0]} y2={H - padB} stroke="rgba(255,255,255,0.28)" />
+            <circle cx={coords[hover][0]} cy={coords[hover][1]} r="4" fill="#fafafa" />
           </>
         )}
       </svg>
       {hover !== null && (
         <div
           className="chart-tip"
-          style={{
-            left: `${Math.min(82, Math.max(4, (coords[hover][0] / W) * 100 + 2))}%`,
-            top: `${Math.max(4, (coords[hover][1] / H) * 100 - 20)}%`,
-          }}
+          style={
+            tipOnLeft
+              ? { right: `${Math.max(3, 100 - (coords[hover][0] / W) * 100 + 2)}%`, top: 10 }
+              : { left: `${Math.min(72, (coords[hover][0] / W) * 100 + 2)}%`, top: 10 }
+          }
         >
-          <div style={{ color: "var(--muted)" }}>{points[hover].label}</div>
-          <div>{formatVal(points[hover].value)}</div>
+          <div style={{ color: "var(--soft)", fontSize: 11 }}>{points[hover].label}</div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>{formatVal(points[hover].value)}</div>
         </div>
       )}
     </div>

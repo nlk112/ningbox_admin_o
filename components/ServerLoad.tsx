@@ -20,24 +20,28 @@ export default function ServerLoad({ clients, open }: { clients: Client[]; open:
     <>
       <div className="telemetry-strip">
         <div className="telemetry-cell">
-          <div className="t-label"><span>CPU Load (1 vCPU)</span><span className="mono">1m / 5m</span></div>
-          <div className="t-val">{latest ? Number(latest.load1).toFixed(2) : "-"}</div>
-          <div className="t-meta">{latest ? `5m: ${Number(latest.load5).toFixed(2)}` : "Ожидает метрик xray-worker"}</div>
+          <div className="t-label"><span>Нагрузка CPU (1 vCPU)</span><span className="mono">1м / 5м</span></div>
+          <div className="t-val">
+            {latest ? `${Math.min(100, Math.round(Number(latest.load1) * 100))}%` : "..."}
+          </div>
+          <div className="t-meta">
+            {latest ? `load ${Number(latest.load1).toFixed(2)} / ${Number(latest.load5).toFixed(2)}` : "Загрузка..."}
+          </div>
         </div>
         <div className="telemetry-cell">
-          <div className="t-label"><span>RAM</span><span className="mono">Hostkey FI</span></div>
-          <div className="t-val">{latest ? `${latest.ram_used_mb} МиБ` : "-"}</div>
-          <div className="t-meta">{latest ? `из ${latest.ram_total_mb} МиБ` : "Таблица server_metrics"}</div>
+          <div className="t-label"><span>Память RAM</span><span className="mono">Hostkey FI</span></div>
+          <div className="t-val">{latest ? `${latest.ram_used_mb} МБ` : "..."}</div>
+          <div className="t-meta">{latest ? `из ${latest.ram_total_mb} МБ` : "Загрузка..."}</div>
         </div>
         <div className="telemetry-cell">
           <div className="t-label"><span>Диск /</span><span className="mono">NVMe</span></div>
-          <div className="t-val">{latest ? `${latest.disk_pct}%` : "-"}</div>
-          <div className="t-meta"><span>36 ГиБ</span></div>
+          <div className="t-val">{latest ? `${latest.disk_pct}%` : "..."}</div>
+          <div className="t-meta"><span>36 ГБ</span></div>
         </div>
         <div className="telemetry-cell">
           <div className="t-label"><span>Канал (RX+TX)</span><span className="mono">сейчас</span></div>
           <div className="t-val">
-            {latest ? `${(((Number(latest.rx_bps) + Number(latest.tx_bps)) / 1_000_000)).toFixed(1)} Мбит/с` : "-"}
+            {latest ? `${(((Number(latest.rx_bps) + Number(latest.tx_bps)) / 1_000_000)).toFixed(1)} Мбит/с` : "..."}
           </div>
           <div className="t-meta"><span>Онлайн: {clients.filter((c) => c.online).length}</span></div>
         </div>

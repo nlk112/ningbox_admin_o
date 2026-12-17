@@ -40,7 +40,7 @@ export default function ClientDrawer({
           <span className="avatar">{nameOf(c)[0]?.toUpperCase()}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <Name c={c} reload={reload} />
-            <div className="mono muted" style={{ fontSize: 11, marginTop: 2 }}>
+            <div className="mono muted" style={{ fontSize: 13, marginTop: 3 }}>
               {fmtPhone(c.phone) || c.email} · создан {fmtDate(c.created_at)}
             </div>
             <div className="row" style={{ marginTop: 6 }}>
@@ -123,12 +123,12 @@ function LinkBlock({ c, reload }: { c: Client; reload: () => Promise<void> }) {
       <Qr text={link} />
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 7 }}>
         <div className="between">
-          <span style={{ fontSize: 12, fontWeight: 500 }}>
+          <span style={{ fontSize: 14, fontWeight: 500 }}>
             {c.sub_crypt ? "Криптоссылка Happ" : "Ссылка для Happ"}
           </span>
           <span className="tag">{c.sub_crypt ? "crypt3" : "plain"}</span>
         </div>
-        <code className="code" style={{ maxHeight: 50, overflow: "hidden" }}>
+        <code className="code" style={{ maxHeight: 62, overflow: "hidden" }}>
           {link}
         </code>
         <div className="row">
@@ -166,15 +166,15 @@ function ClientChart({ id }: { id: string }) {
   return (
     <section className="section">
       <div className="between">
-        <span style={{ fontSize: 12, fontWeight: 500 }}>
+        <span style={{ fontSize: 14, fontWeight: 500 }}>
           {chart.mode === "hourly" ? "Нагрузка клиента за 24ч" : "Трафик клиента за 14 дней"}
         </span>
-        <span className="mono muted" style={{ fontSize: 10 }}>
+        <span className="mono muted" style={{ fontSize: 12 }}>
           {chart.mode === "hourly" ? "traffic_hourly" : "traffic_daily"}
         </span>
       </div>
       <LineChart
-        height={130}
+        height={160}
         points={chart.points.map((p) => ({
           label: p.label,
           value: useMB ? p.bytes / (1024 ** 2) : p.bytes / GB,
@@ -192,7 +192,7 @@ function Name({ c, reload }: { c: Client; reload: () => Promise<void> }) {
   if (!edit) {
     return (
       <h2
-        style={{ fontSize: 16, fontWeight: 600, cursor: "text" }}
+        style={{ fontSize: 20, fontWeight: 600, cursor: "text" }}
         title="Нажми, чтобы переименовать"
         onClick={() => {
           setV(c.label || nameOf(c));
@@ -239,13 +239,13 @@ function Traffic({ c, pct, reload }: { c: Client; pct: number; reload: () => Pro
   return (
     <section className="section">
       <div className="between">
-        <span style={{ fontSize: 12, fontWeight: 500 }}>Трафик и цикл сброса</span>
-        <span className={`mono ${pct >= 1 ? "t-err" : pct >= 0.8 ? "t-warn" : "soft"}`} style={{ fontSize: 11 }}>
+        <span style={{ fontSize: 14, fontWeight: 500 }}>Трафик и цикл сброса</span>
+        <span className={`mono ${pct >= 1 ? "t-err" : pct >= 0.8 ? "t-warn" : "soft"}`} style={{ fontSize: 13 }}>
           {unl ? `${fmtBytes(c.used)} · без лимита` : `${fmtBytes(c.used)} / ${fmtBytes(c.traffic_limit_bytes!)} (${Math.round(pct * 100)}%)`}
         </span>
       </div>
       <LimitBar c={c} />
-      <div className="between muted mono" style={{ fontSize: 11 }}>
+      <div className="between muted mono" style={{ fontSize: 13 }}>
         <span>↓ {fmtBytes(c.down)} · ↑ {fmtBytes(c.up)}</span>
         <span>сброс: {c.traffic_reset_at ? fmtDate(c.traffic_reset_at) : "не задан"}</span>
       </div>
@@ -306,8 +306,8 @@ function Expiry({ c, reload }: { c: Client; reload: () => Promise<void> }) {
   return (
     <section className="section">
       <div className="between">
-        <span style={{ fontSize: 12, fontWeight: 500 }}>Срок доступа</span>
-        <span className={`mono ${d < 0 ? "t-err" : d <= 5 ? "t-warn" : "soft"}`} style={{ fontSize: 11 }}>
+        <span style={{ fontSize: 14, fontWeight: 500 }}>Срок доступа</span>
+        <span className={`mono ${d < 0 ? "t-err" : d <= 5 ? "t-warn" : "soft"}`} style={{ fontSize: 13 }}>
           {d === Infinity ? "бессрочно" : d < 0 ? `истёк ${fmtDate(c.expires_at, true)}` : `до ${fmtDate(c.expires_at, true)}`}
         </span>
       </div>
@@ -340,8 +340,8 @@ function Account({ c, reload }: { c: Client; reload: () => Promise<void> }) {
     <section className="section">
       <div className="between">
         <div>
-          <div style={{ fontSize: 12, fontWeight: 500 }}>Доступ Ningbox</div>
-          <div className="mono muted" style={{ fontSize: 11 }}>
+          <div style={{ fontSize: 14, fontWeight: 500 }}>Доступ Ningbox</div>
+          <div className="mono muted" style={{ fontSize: 13 }}>
             логин: {c.username || c.email}
           </div>
         </div>
