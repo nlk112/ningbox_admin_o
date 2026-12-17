@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Client, fmtPhone, nameOf } from "@/lib/clients";
 import { Icon, Mark, Toaster, api, toast } from "@/components/ui";
+import { KgaLogo } from "@/components/KgaLogo";
 import Overview from "@/components/Overview";
 import Clients from "@/components/Clients";
 import ClientDrawer from "@/components/ClientDrawer";
@@ -151,7 +152,9 @@ export default function AdminPage() {
       <nav className="side" aria-label="Разделы">
         <div className="brand">
           <div className="brand-left">
-            <span className="logo">NB</span>
+            <span className="logo" style={{ width: 32, height: 32, borderRadius: 7 }}>
+              <KgaLogo size={22} mode={loading ? "loop" : "hover"} direction="cross" />
+            </span>
             <span>Ningbox</span>
           </div>
           <span className="brand-env">prod</span>

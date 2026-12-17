@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Mark } from "@/components/ui";
+import { KgaLogo } from "@/components/KgaLogo";
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
@@ -35,10 +36,12 @@ export default function LoginPage() {
   return (
     <div className="login">
       <form onSubmit={submit} aria-label="Вход">
-        <div className="brand" style={{ padding: "0 0 16px", fontSize: 22 }}>
-          <div className="brand-left">
-            <span className="logo" style={{ width: 38, height: 38, borderRadius: 8, fontSize: 15 }}>NB</span>
-            <h1 style={{ fontSize: 22 }}>Ningbox <small style={{ color: "var(--muted)", fontWeight: 500, fontSize: 15 }}>admin</small></h1>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, paddingBottom: 18, marginBottom: 6, borderBottom: "1px solid var(--border)" }}>
+          <KgaLogo size={76} mode="loop" direction="cross" pauseAtLogo />
+          <div style={{ textAlign: "center" }}>
+            <h1 style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.01em" }}>
+              Ningbox <small style={{ color: "var(--muted)", fontWeight: 500, fontSize: 15 }}>admin</small>
+            </h1>
           </div>
         </div>
         <label className="lbl" htmlFor="u">Логин</label>
