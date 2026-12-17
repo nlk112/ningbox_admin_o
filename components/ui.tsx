@@ -114,8 +114,18 @@ export function LineChart({
         className="chart-svg"
         viewBox={`0 0 ${W} ${H}`}
         onMouseMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          const rx = ((e.clientX - rect.left) / rect.width) * W;
+          const svg = e.currentTarget;
+          const ctm = svg.getScreenCTM();
+          let rx = 0;
+          if (ctm) {
+            const pt = svg.createSVGPoint();
+            pt.x = e.clientX;
+            pt.y = e.clientY;
+            rx = pt.matrixTransform(ctm.inverse()).x;
+          } else {
+            const rect = svg.getBoundingClientRect();
+            rx = ((e.clientX - rect.left) / rect.width) * W;
+          }
           const idx = Math.max(0, Math.min(points.length - 1, Math.round((rx - padL) / (stepX || 1))));
           setHover(idx);
         }}

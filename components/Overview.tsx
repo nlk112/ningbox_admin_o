@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Client, GB, daysLeft, fmtBytes, fmtDate, isUnlimited, nameOf, usage, via } from "@/lib/clients";
-import { LimitBar, LineChart, api } from "./ui";
+import { LimitBar, LineChart, api, copy } from "./ui";
 
 type MetricsData = {
   hasServerMetrics: boolean;
@@ -102,24 +102,21 @@ export default function Overview({
           </div>
         </div>
 
-        <div className="telemetry-cell">
+        <div
+          className="telemetry-cell"
+          style={{ cursor: "pointer" }}
+          title="Нажми, чтобы скопировать IP сервера"
+          onClick={() => copy("150.241.228.202", "IP сервера скопирован")}
+        >
           <div className="t-label">
-            <span>Hostkey VPS</span>
-            <span className="mono">1 vCPU</span>
+            <span>Сервер Hostkey</span>
+            <span className="mono">FI · 1 vCPU</span>
           </div>
-          <div className="t-val">
-            {metrics === null
-              ? "..."
-              : metrics.serverLatest
-                ? `CPU ${Math.min(100, Math.round(Number(metrics.serverLatest.load1) * 100))}%`
-                : "нет данных"}
+          <div className="t-val" style={{ fontSize: "clamp(18px, 1.35vw, 24px)" }}>
+            150.241.228.202
           </div>
           <div className="t-meta">
-            {metrics === null
-              ? "Загрузка телеметрии..."
-              : metrics.serverLatest
-                ? `RAM ${metrics.serverLatest.ram_used_mb} / ${metrics.serverLatest.ram_total_mb} МБ`
-                : "Ожидает данных воркера"}
+            <span>Клик копирует IP · подробнее в «Нагрузка VPS»</span>
           </div>
         </div>
       </div>

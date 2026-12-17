@@ -231,13 +231,13 @@ html, body {
 }
 
 .content {
-  padding: 24px;
-  max-width: 1360px;
+  padding: 24px 28px;
+  max-width: 1840px;
   width: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 /* Telemetry Strip */
@@ -742,6 +742,35 @@ tbody tr.clickable:hover { background: var(--surface-hover); }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
 .empty { text-align: center; color: var(--muted); padding: 36px 16px; font-size: 14px; }
+
+/* Large & 2K/QHD screens: scale up comfortably so nothing looks tiny */
+@media (min-width: 1700px) {
+  html, body { font-size: 17px; }
+  .shell { grid-template-columns: 280px 1fr; }
+  .side { padding: 20px 14px; }
+  .brand { font-size: 18px; }
+  .nav { padding: 11px 12px; font-size: 15.5px; }
+  .head { height: 66px; padding: 0 32px; }
+  .head h1 { font-size: 19px; }
+  .head p { font-size: 13.5px; }
+  .content { padding: 28px 36px; gap: 24px; }
+  .telemetry-cell { padding: 22px 24px; gap: 8px; }
+  .t-label { font-size: 13.5px; }
+  .t-val { font-size: 31px; }
+  .t-meta { font-size: 13.5px; }
+  .panel-head { padding: 16px 20px; }
+  .panel-title { font-size: 16px; }
+  .panel-body { padding: 20px; }
+  th { font-size: 13.5px; padding: 12px 20px; }
+  td { font-size: 15.5px; padding: 15px 20px; }
+  .btn { padding: 9px 16px; font-size: 14.5px; }
+  .btn.sm { padding: 6px 12px; font-size: 13.5px; }
+  .tag { font-size: 13.5px; padding: 4px 10px; }
+  .input, textarea.input, select.input { padding: 10px 14px; font-size: 15px; }
+  .drawer { width: 660px; }
+  .chart-wrap { height: 245px !important; }
+  .login form { max-width: 470px; padding: 38px 34px; }
+}
 
 /* Mobile */
 .tabbar, .mobile-logout { display: none; }
