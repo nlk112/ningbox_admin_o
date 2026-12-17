@@ -35,17 +35,19 @@ export default function LoginPage() {
   return (
     <div className="login">
       <form onSubmit={submit} aria-label="Вход">
-        <div className="brand" style={{ padding: "0 0 10px", fontSize: 20 }}>
-          <span className="logo" style={{ width: 34, height: 34, borderRadius: 10 }}>N</span>
-          <h1 style={{ fontSize: 20 }}>Ningbox <small style={{ color: "var(--muted)", fontWeight: 600 }}>admin</small></h1>
+        <div className="brand" style={{ padding: "0 0 16px", fontSize: 22 }}>
+          <div className="brand-left">
+            <span className="logo" style={{ width: 38, height: 38, borderRadius: 8, fontSize: 15 }}>NB</span>
+            <h1 style={{ fontSize: 22 }}>Ningbox <small style={{ color: "var(--muted)", fontWeight: 500, fontSize: 15 }}>admin</small></h1>
+          </div>
         </div>
         <label className="lbl" htmlFor="u">Логин</label>
-        <input id="u" className="input" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />
+        <input id="u" className="input" style={{ padding: "11px 14px", fontSize: 15 }} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />
         <label className="lbl" htmlFor="p">Пароль</label>
-        <input id="p" className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+        <input id="p" className="input" style={{ padding: "11px 14px", fontSize: 15 }} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
         <label className="lbl" htmlFor="c">Код из приложения 2FA</label>
-        <input id="c" className="input" inputMode="numeric" autoComplete="one-time-code" placeholder="000 000" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} style={{ fontSize: 18, letterSpacing: ".3em" }} />
-        <button className="btn primary" type="submit" disabled={loading} style={{ marginTop: 14, padding: 13, fontSize: 15 }}>{loading ? "Вход…" : "Войти"}</button>
+        <input id="c" className="input mono" inputMode="numeric" autoComplete="one-time-code" placeholder="000 000" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} style={{ padding: "12px 14px", fontSize: 22, letterSpacing: ".28em", textAlign: "center" }} />
+        <button className="btn primary" type="submit" disabled={loading} style={{ marginTop: 18, padding: "13px 16px", fontSize: 15 }}>{loading ? "Вход..." : "Войти"}</button>
         {error && <div className="note err" style={{ marginTop: 8, textAlign: "center" }}>{error}</div>}
       </form>
       <Mark h={14} style={{ opacity: 0.3 }} />
